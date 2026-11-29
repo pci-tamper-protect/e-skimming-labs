@@ -15,6 +15,9 @@ on:
       - 'labs/**'
       # Common files that affect all
       - '.github/workflows/deploy_labs.yml'
+      # Traefik routing/middleware config (lab-labels.sh is generated from docker-compose.yml)
+      - 'docker-compose.yml'
+      - 'deploy/traefik/**'
   push:
     branches:
       - 'stg'
@@ -30,6 +33,9 @@ on:
       - 'labs/**'
       # Common files that affect all
       - '.github/workflows/deploy_labs.yml'
+      # Traefik routing/middleware config (lab-labels.sh is generated from docker-compose.yml)
+      - 'docker-compose.yml'
+      - 'deploy/traefik/**'
   workflow_dispatch:
     inputs:
       environment:
@@ -1044,8 +1050,31 @@ jobs:
               --member="serviceAccount:${C2_SA}" \
               --role="roles/storage.objectAdmin" \
               --quiet 2>/dev/null || true
+            # stg only: expire captured records after 30 days so E2E/test data doesn't pile up
+            if [ "${ENV}" = "stg" ]; then
+              echo '{"rule":[{"action":{"type":"Delete"},"condition":{"age":30}}]}' > /tmp/c2-lifecycle.json
+              gcloud storage buckets update "gs://${bucket}" \
+                --lifecycle-file=/tmp/c2-lifecycle.json \
+                --quiet || echo "⚠️  Could not set lifecycle rule on gs://${bucket}"
+            fi
           done
           echo "✅ C2 GCS buckets ready"
+
+      - name: Validate lab-labels.sh is in sync with docker-compose.yml
+        run: |
+          sudo wget -qO /usr/local/bin/yq https://github.com/mikefarah/yq/releases/download/v4.44.6/yq_linux_amd64
+          echo "0c2b24e645b57d8e7c0566d18643a6d4f5580feeea3878127354a46f2a1e4598  /usr/local/bin/yq" | sha256sum -c
+          sudo chmod +x /usr/local/bin/yq
+          cp deploy/traefik/lab-labels.sh /tmp/lab-labels-committed.sh
+          ./deploy/traefik/generate-lab-labels.sh
+          if ! diff -q /tmp/lab-labels-committed.sh deploy/traefik/lab-labels.sh > /dev/null; then
+            echo "❌ deploy/traefik/lab-labels.sh is out of sync with docker-compose.yml"
+            echo "   Run: ./deploy/traefik/generate-lab-labels.sh"
+            echo "   Then commit the updated lab-labels.sh alongside your docker-compose.yml changes"
+            diff /tmp/lab-labels-committed.sh deploy/traefik/lab-labels.sh || true
+            exit 1
+          fi
+          echo "✅ lab-labels.sh is in sync with docker-compose.yml"
 
       - name: Deploy shared-c2 to Cloud Run
         if: env.LABS_GCP_SA_KEY != '' && env.LABS_GCP_SA_KEY != null
@@ -1064,7 +1093,7 @@ jobs:
             --port=3000 \
             --memory=512Mi \
             --cpu=1 \
-            --min-instances=1 \
+            --min-instances=0 \
             --max-instances=5 \
             --set-env-vars="ENVIRONMENT=${ENV},LAB1_BUCKET=labs-c2-lab1-${ENV},LAB2_BUCKET=labs-c2-lab2-${ENV},LAB3_BUCKET=labs-c2-lab3-${ENV},LAB4_BUCKET=labs-c2-lab4-${ENV}" \
             --labels="environment=${ENV},component=shared-c2,project=e-skimming-labs,${TRAEFIK_LABELS}"
@@ -1216,6 +1245,19 @@ jobs:
           sudo wget -qO /usr/local/bin/yq https://github.com/mikefarah/yq/releases/download/v4.44.6/yq_linux_amd64
           echo "0c2b24e645b57d8e7c0566d18643a6d4f5580feeea3878127354a46f2a1e4598  /usr/local/bin/yq" | sha256sum -c
           sudo chmod +x /usr/local/bin/yq
+
+      - name: Validate lab-labels.sh is in sync with docker-compose.yml
+        run: |
+          cp deploy/traefik/lab-labels.sh /tmp/lab-labels-committed.sh
+          ./deploy/traefik/generate-lab-labels.sh
+          if ! diff -q /tmp/lab-labels-committed.sh deploy/traefik/lab-labels.sh > /dev/null; then
+            echo "❌ deploy/traefik/lab-labels.sh is out of sync with docker-compose.yml"
+            echo "   Run: ./deploy/traefik/generate-lab-labels.sh"
+            echo "   Then commit the updated lab-labels.sh alongside your docker-compose.yml changes"
+            diff /tmp/lab-labels-committed.sh deploy/traefik/lab-labels.sh || true
+            exit 1
+          fi
+          echo "✅ lab-labels.sh is in sync with docker-compose.yml"
 
       - name: Deploy to Cloud Run
         if: env.LABS_GCP_SA_KEY != '' && env.LABS_GCP_SA_KEY != null
