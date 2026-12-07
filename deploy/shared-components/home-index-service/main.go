@@ -425,14 +425,21 @@ func main() {
 	mux.HandleFunc("/lab-04-writeup", func(w http.ResponseWriter, r *http.Request) {
 		serveLabWriteup(w, r, "04-steganography-favicon", homeData, authValidator)
 	})
-	// Blog routes — redirected to the canonical Hugo blog
-	mux.HandleFunc("/blog", func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, "https://blog.pcioasis.com", http.StatusMovedPermanently)
-	})
-
-	mux.HandleFunc("/blog/understanding-magecart", func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, "https://blog.pcioasis.com/posts/threat-intel/understanding-magecart/", http.StatusMovedPermanently)
-	})
+	// Blog routes — 301 to the canonical Hugo blog at www.pcioasis.com/blog/.
+	// Old labs-hosted post slugs map to their Hugo URLs; anything else under /blog goes to the blog index.
+	const blogBaseURL = "https://www.pcioasis.com/blog/"
+	legacyBlogPosts := map[string]string{
+		"/blog/understanding-magecart": blogBaseURL + "posts/threat-intel/understanding-magecart/",
+	}
+	blogRedirect := func(w http.ResponseWriter, r *http.Request) {
+		target, ok := legacyBlogPosts[strings.TrimSuffix(r.URL.Path, "/")]
+		if !ok {
+			target = blogBaseURL
+		}
+		http.Redirect(w, r, target, http.StatusMovedPermanently)
+	}
+	mux.HandleFunc("/blog", blogRedirect)
+	mux.HandleFunc("/blog/", blogRedirect)
 
 	mux.HandleFunc("/api/labs", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -1504,7 +1511,7 @@ func serveHomePage(w http.ResponseWriter, r *http.Request, data HomePageData, va
                     <a href="/" class="nav-tab active">Home</a>
                     <a href="{{.MITREURL}}" class="nav-tab">MITRE ATT&CK</a>
                     <a href="{{.ThreatModelURL}}" class="nav-tab">Threat Model</a>
-                    <a href="https://blog.pcioasis.com" class="nav-tab">Blog</a>
+                    <a href="https://www.pcioasis.com/blog/" class="nav-tab">Blog</a>
                     {{if .AuthEnabled}}
                     <div id="auth-buttons" class="auth-buttons">
                         <button id="login-btn" class="auth-btn login-btn">Login</button>
