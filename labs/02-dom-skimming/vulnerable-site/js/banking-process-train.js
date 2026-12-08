@@ -495,6 +495,17 @@
           return
         }
 
+        // Enforce Luhn on submit too (blur-time styling alone doesn't block processing).
+        // Re-run the field's blur validation so the inline error is shown consistently.
+        if (!validateCardNumber(cardData.cardNumber)) {
+          const cardNumberInput = addCardForm.querySelector('[name="cardNumber"]')
+          if (cardNumberInput) {
+            cardNumberInput.dispatchEvent(new Event('blur'))
+          }
+          showMessage('error', 'Please enter a valid credit card number')
+          return
+        }
+
         // Simulate processing
         const submitBtn = addCardForm.querySelector('.submit-btn')
         const originalText = submitBtn.textContent

@@ -351,7 +351,7 @@ if should_run "shared-c2"; then
     --port=3000 \
     --memory=512Mi \
     --cpu=1 \
-    --min-instances=1 \
+    --min-instances=0 \
     --max-instances=5 \
     --set-env-vars="ENVIRONMENT=${ENVIRONMENT},LAB1_BUCKET=${C2_BUCKET_LAB1},LAB2_BUCKET=${C2_BUCKET_LAB2},LAB3_BUCKET=${C2_BUCKET_LAB3},LAB4_BUCKET=${C2_BUCKET_LAB4}" \
     --labels="environment=${ENVIRONMENT},component=shared-c2,project=e-skimming-labs,${SHARED_C2_TRAEFIK_LABELS}"

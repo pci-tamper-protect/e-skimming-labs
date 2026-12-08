@@ -141,9 +141,6 @@ test.describe('Lab 2: DOM-Based Skimming - UI Improvements', () => {
     const cardBillingZipField = page.locator('#card-billing-zip')
     await expect(cardBillingZipField).toBeVisible()
 
-    const cardPasswordField = page.locator('#card-account-password')
-    await expect(cardPasswordField).toBeVisible()
-
     // Check that first field has focus (waiting for user input)
     const focusedElement = await page.evaluate(() => document.activeElement?.id)
     expect(focusedElement).toBe('card-number')
@@ -171,7 +168,6 @@ test.describe('Lab 2: DOM-Based Skimming - UI Improvements', () => {
     await expect(page.locator('#card-expiry')).toHaveValue('')
     await expect(page.locator('#card-cvv-input')).toHaveValue('')
     await expect(page.locator('#card-billing-zip')).toHaveValue('')
-    await expect(page.locator('#card-account-password')).toHaveValue('')
 
     // Test that we can type in the focused field
     await cardNumberField.type('4111')
@@ -195,9 +191,14 @@ test.describe('Lab 2: DOM-Based Skimming - UI Improvements', () => {
     await page.fill('#card-expiry', '12/28')
     await page.fill('#card-cvv-input', '123')
     await page.fill('#card-billing-zip', '12345')
-    await page.fill('#card-account-password', 'password123')
 
-    await page.click('#add-card-form button[type="submit"]')
+    const submitBtn = page.locator('#add-card-form button[type="submit"]')
+    await submitBtn.click()
+
+    // Submit must be blocked: the handler never enters the "Adding Card..." processing state
+    await expect(submitBtn).toBeEnabled()
+    await expect(submitBtn).not.toHaveText('Adding Card...')
+    await expect(page.locator('#card-number')).not.toHaveValue('')
 
     await expect(page.locator('#card-number')).toHaveClass(/error/)
     await expect(page.locator('#card-number').locator('..').locator('.field-error')).toHaveText(
@@ -259,8 +260,7 @@ test.describe('Lab 2: DOM-Based Skimming - UI Improvements', () => {
       '#card-holder-name',
       '#card-expiry',
       '#card-cvv-input',
-      '#card-billing-zip',
-      '#card-account-password'
+      '#card-billing-zip'
     ]
 
     for (const fieldSelector of ccFields) {
