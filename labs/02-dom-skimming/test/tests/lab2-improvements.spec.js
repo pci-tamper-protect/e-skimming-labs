@@ -192,19 +192,38 @@ test.describe('Lab 2: DOM-Based Skimming - UI Improvements', () => {
     await page.fill('#card-cvv-input', '123')
     await page.fill('#card-billing-zip', '12345')
 
-    const submitBtn = page.locator('#add-card-form button[type="submit"]')
-    await submitBtn.click()
+    // Record (page-side) whether the submit handler ever entered its processing state.
+    // The handler disables the button synchronously before the simulated transaction,
+    // so a MutationObserver captures it even if the transaction later re-enables it.
+    await page.evaluate(() => {
+      const btn = document.querySelector('#add-card-form button[type="submit"]')
+      window.__addCardProcessingStarted = false
+      new MutationObserver(() => {
+        if (btn.disabled || btn.textContent.includes('Adding Card')) {
+          window.__addCardProcessingStarted = true
+        }
+      }).observe(btn, { attributes: true, childList: true, characterData: true, subtree: true })
+    })
 
-    // Submit must be blocked: the handler never enters the "Adding Card..." processing state
-    await expect(submitBtn).toBeEnabled()
-    await expect(submitBtn).not.toHaveText('Adding Card...')
+    await page.click('#add-card-form button[type="submit"]')
+
+    // Validation-specific error (a simulated transaction failure shows a different message)
+    await expect(page.locator('#error-message .message-text')).toHaveText(
+      'Please enter a valid credit card number'
+    )
+    // Non-retrying check: processing must never have started
+    expect(await page.evaluate(() => window.__addCardProcessingStarted)).toBe(false)
     await expect(page.locator('#card-number')).not.toHaveValue('')
 
     await expect(page.locator('#card-number')).toHaveClass(/error/)
     await expect(page.locator('#card-number').locator('..').locator('.field-error')).toHaveText(
       'Please enter a valid credit card number'
     )
-    await expect(page.locator('.message.success')).not.toBeVisible()
+    // Only check for the add-card success text: a "Welcome back" success toast is
+    // shown ~1s after page load, so a generic .message.success check is timing-dependent
+    await expect(page.locator('#success-message .message-text')).not.toHaveText(
+      'Credit card added successfully'
+    )
 
     console.log('✅ Invalid Luhn card number is rejected')
   })
