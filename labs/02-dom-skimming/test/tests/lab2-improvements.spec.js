@@ -141,9 +141,6 @@ test.describe('Lab 2: DOM-Based Skimming - UI Improvements', () => {
     const cardBillingZipField = page.locator('#card-billing-zip')
     await expect(cardBillingZipField).toBeVisible()
 
-    const cardPasswordField = page.locator('#card-account-password')
-    await expect(cardPasswordField).toBeVisible()
-
     // Check that first field has focus (waiting for user input)
     const focusedElement = await page.evaluate(() => document.activeElement?.id)
     expect(focusedElement).toBe('card-number')
@@ -171,7 +168,6 @@ test.describe('Lab 2: DOM-Based Skimming - UI Improvements', () => {
     await expect(page.locator('#card-expiry')).toHaveValue('')
     await expect(page.locator('#card-cvv-input')).toHaveValue('')
     await expect(page.locator('#card-billing-zip')).toHaveValue('')
-    await expect(page.locator('#card-account-password')).toHaveValue('')
 
     // Test that we can type in the focused field
     await cardNumberField.type('4111')
@@ -195,15 +191,39 @@ test.describe('Lab 2: DOM-Based Skimming - UI Improvements', () => {
     await page.fill('#card-expiry', '12/28')
     await page.fill('#card-cvv-input', '123')
     await page.fill('#card-billing-zip', '12345')
-    await page.fill('#card-account-password', 'password123')
+
+    // Record (page-side) whether the submit handler ever entered its processing state.
+    // The handler disables the button synchronously before the simulated transaction,
+    // so a MutationObserver captures it even if the transaction later re-enables it.
+    await page.evaluate(() => {
+      const btn = document.querySelector('#add-card-form button[type="submit"]')
+      window.__addCardProcessingStarted = false
+      new MutationObserver(() => {
+        if (btn.disabled || btn.textContent.includes('Adding Card')) {
+          window.__addCardProcessingStarted = true
+        }
+      }).observe(btn, { attributes: true, childList: true, characterData: true, subtree: true })
+    })
 
     await page.click('#add-card-form button[type="submit"]')
+
+    // Validation-specific error (a simulated transaction failure shows a different message)
+    await expect(page.locator('#error-message .message-text')).toHaveText(
+      'Please enter a valid credit card number'
+    )
+    // Non-retrying check: processing must never have started
+    expect(await page.evaluate(() => window.__addCardProcessingStarted)).toBe(false)
+    await expect(page.locator('#card-number')).not.toHaveValue('')
 
     await expect(page.locator('#card-number')).toHaveClass(/error/)
     await expect(page.locator('#card-number').locator('..').locator('.field-error')).toHaveText(
       'Please enter a valid credit card number'
     )
-    await expect(page.locator('.message.success')).not.toBeVisible()
+    // Only check for the add-card success text: a "Welcome back" success toast is
+    // shown ~1s after page load, so a generic .message.success check is timing-dependent
+    await expect(page.locator('#success-message .message-text')).not.toHaveText(
+      'Credit card added successfully'
+    )
 
     console.log('✅ Invalid Luhn card number is rejected')
   })
@@ -259,8 +279,7 @@ test.describe('Lab 2: DOM-Based Skimming - UI Improvements', () => {
       '#card-holder-name',
       '#card-expiry',
       '#card-cvv-input',
-      '#card-billing-zip',
-      '#card-account-password'
+      '#card-billing-zip'
     ]
 
     for (const fieldSelector of ccFields) {

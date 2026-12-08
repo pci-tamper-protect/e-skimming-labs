@@ -198,8 +198,9 @@ jobs:
               # changes, all labs must be redeployed so their labels are updated.
               if echo "$CHANGED_FILES" | grep -q "^deploy/traefik/lab-labels\.sh"; then
                 DEPLOY_LABS="true"
+                DEPLOY_SHARED_C2="true"
                 CHANGED_LABS="all"
-                echo "  ✅ lab-labels.sh changed, redeploying all labs to update routing labels"
+                echo "  ✅ lab-labels.sh changed, redeploying all labs and shared-c2 to update routing labels"
               fi
             fi
 
@@ -207,8 +208,9 @@ jobs:
             # image names, and c2-paths — changes must propagate to all lab deployments.
             if echo "$CHANGED_FILES" | grep -q "^docker-compose\.yml"; then
               DEPLOY_LABS="true"
+              DEPLOY_SHARED_C2="true"
               CHANGED_LABS="all"
-              echo "  ✅ docker-compose.yml changed, redeploying all labs to update metadata"
+              echo "  ✅ docker-compose.yml changed, redeploying all labs and shared-c2 to update metadata"
             fi
 
             # Individual labs - detect which specific labs changed
@@ -1083,12 +1085,14 @@ jobs:
           source deploy/traefik/lab-labels.sh
           TRAEFIK_LABELS=$(get_lab_labels "shared-c2")
 
-          # shared-c2 must be public: browser scripts POST card data without IAM tokens
+          # shared-c2 stays private: browsers POST anonymously to Traefik, and Traefik calls
+          # shared-c2 with its service identity (project-level run.invoker + identity-token
+          # middleware), so the direct Cloud Run URL can't bypass Traefik's rate limits.
           gcloud run deploy shared-c2-${ENV} \
             --image=${{ env.LABS_GAR_LOCATION }}-docker.pkg.dev/${{ env.LABS_PROJECT_ID }}/${{ env.LABS_REPOSITORY }}/shared-c2:${{ github.sha }} \
             --region=${{ env.LABS_GAR_LOCATION }} \
             --platform=managed \
-            --allow-unauthenticated \
+            --no-allow-unauthenticated \
             --service-account=labs-runtime-sa@${{ env.LABS_PROJECT_ID }}.iam.gserviceaccount.com \
             --port=3000 \
             --memory=512Mi \

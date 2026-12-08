@@ -340,7 +340,8 @@ fi
 if should_run "shared-c2"; then
   echo "5️⃣  Deploying shared-c2-${ENVIRONMENT}..."
   SHARED_C2_TRAEFIK_LABELS=$(get_lab_labels "shared-c2")
-  # shared-c2 stays private; Traefik forwards only the intended /lab*/c2 routes
+  # shared-c2 stays private: browsers POST anonymously to Traefik, which calls shared-c2
+  # with its service identity (matches .github/workflows/deploy_labs.yml)
   gcloud run deploy shared-c2-${ENVIRONMENT} \
     --image=${REGION}-docker.pkg.dev/${LABS_PROJECT_ID}/${LABS_REPOSITORY}/shared-c2:${IMAGE_TAG} \
     --region=${REGION} \
@@ -351,7 +352,7 @@ if should_run "shared-c2"; then
     --port=3000 \
     --memory=512Mi \
     --cpu=1 \
-    --min-instances=1 \
+    --min-instances=0 \
     --max-instances=5 \
     --set-env-vars="ENVIRONMENT=${ENVIRONMENT},LAB1_BUCKET=${C2_BUCKET_LAB1},LAB2_BUCKET=${C2_BUCKET_LAB2},LAB3_BUCKET=${C2_BUCKET_LAB3},LAB4_BUCKET=${C2_BUCKET_LAB4}" \
     --labels="environment=${ENVIRONMENT},component=shared-c2,project=e-skimming-labs,${SHARED_C2_TRAEFIK_LABELS}"
