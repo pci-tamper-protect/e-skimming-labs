@@ -1085,12 +1085,14 @@ jobs:
           source deploy/traefik/lab-labels.sh
           TRAEFIK_LABELS=$(get_lab_labels "shared-c2")
 
-          # shared-c2 must be public: browser scripts POST card data without IAM tokens
+          # shared-c2 stays private: browsers POST anonymously to Traefik, and Traefik calls
+          # shared-c2 with its service identity (project-level run.invoker + identity-token
+          # middleware), so the direct Cloud Run URL can't bypass Traefik's rate limits.
           gcloud run deploy shared-c2-${ENV} \
             --image=${{ env.LABS_GAR_LOCATION }}-docker.pkg.dev/${{ env.LABS_PROJECT_ID }}/${{ env.LABS_REPOSITORY }}/shared-c2:${{ github.sha }} \
             --region=${{ env.LABS_GAR_LOCATION }} \
             --platform=managed \
-            --allow-unauthenticated \
+            --no-allow-unauthenticated \
             --service-account=labs-runtime-sa@${{ env.LABS_PROJECT_ID }}.iam.gserviceaccount.com \
             --port=3000 \
             --memory=512Mi \
